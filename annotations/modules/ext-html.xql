@@ -21,7 +21,7 @@ declare function pmf:facs-lb($config as map(*), $node as node(), $class as xs:st
             )
         else
         (
-        <br class="{$class} line-marker" data-image="{$facs}" data-coords="{$coords}"/>,
+        <span class="{$class} line-marker" data-image="{$facs}" data-coords="{$coords}"/>,
         if ($node/@break = 'no') then
             ()
         else
@@ -79,7 +79,7 @@ declare function pmf:accessible-cell(
         html:apply-children($config, $node, $content)
     }
 };
-
+    
 (: Behaviour for date :)
 declare function pmf:date(
     $config as map(*),
@@ -92,56 +92,61 @@ declare function pmf:date(
         if ($node/@when) then
             pmf:convertDates(string($node/@when))
         else if ($node/@from and $node/@notAfter) then    
-            concat('Vom ', pmf:convertDates(string($node/@from)), ' an und nicht nach ', pmf:convertDates(string($node/@notAfter)))
+            concat('von ', pmf:convertDates(string($node/@from)), ' an und nicht nach ', pmf:convertDates(string($node/@notAfter)))
         else if($node/@notBefore and $node/@to) then
             concat('Nicht vor ', pmf:convertDates(string($node/@notBefore)), ' und bis ', pmf:convertDates(string($node/@to)))
         else if ($node/@from and $node/@to) then
             concat(
-                'Vom ',
+                'von ',
                 pmf:convertDates(string($node/@from)),
                 ' bis ',
                 pmf:convertDates(string($node/@to))
             )
         else if ($node/@from) then
             concat(
-                'Vom ',
-                pmf:convertDates(string($node/@from)),
-                ' an'
+                'seit ',
+                pmf:convertDates(string($node/@from))
             )
         else if ($node/@to) then
             concat(
-                'Bis ',
+                'bis ',
                 pmf:convertDates(string($node/@to))
             )
         else if ($node/@notBefore and $node/@notAfter) then
-            concat('Nicht vor ', pmf:convertDates(string($node/@notBefore)), ' und nicht nach ', pmf:convertDates(string($node/@notAfter)))
+            concat('nicht vor ', pmf:convertDates(string($node/@notBefore)), ' und nicht nach ', pmf:convertDates(string($node/@notAfter)))
         else if ($node/@notBefore) then
-            concat('Nicht vor ', pmf:convertDates(string($node/@notBefore)))
+            concat('nicht vor ', pmf:convertDates(string($node/@notBefore)))
         else if ($node/@notAfter) then
-            concat('Nicht nach ', pmf:convertDates(string($node/@notAfter)))
+            concat('nicht nach ', pmf:convertDates(string($node/@notAfter)))
         else ()
-
+    
+    let $machineDate :=
+    (
+        $node/@when,
+        $node/@from,
+        $node/@notBefore,
+        $node/@to,
+        $node/@notAfter
+    )[1]
+    
     let $default :=
-    if ($node/@when) then
-        <time datetime="{string($node/@when)}">
+        if ($machineDate) then
+        <time datetime="{string($machineDate)}">
             {$content}
         </time>
     else
         $content
-        
+            
+    let $desc-id := concat("date-desc-", util:uuid())
     return
-        <pb-popover placement="bottom"
-                    fallback-placement="right"
-                    trigger="mouseenter focus click">
-            <span slot="default" class="{string-join($class, ' ')}">
+        <pb-popover placement="right"
+                    fallback-placement="bottom"
+                    trigger="mouseenter focus click" aria-describedby="{$desc-id}" class="{string-join($class, ' ')}">
                 {$default}
-            </span>
             <span slot="alternate">
                 {$alternate}
             </span>
-            <span class="sr-only">
-                {$alternate}
-            </span>
+            <span id="{$desc-id}" class="sr-only">Tooltip Datum: {$alternate}</span>
         </pb-popover>
 };
     
@@ -157,7 +162,7 @@ declare function pmf:convertDates($date as xs:string?) as xs:string? {
         if ($date-pattern) then 
             let $month := substring($date, 6, 2)
             let $month-index := xs:int($month)
-            let $day := substring($date, 9, 2)
+            let $day := number(substring($date, 9, 2))
             let $year := substring($date, 1, 4) 
             return 
                 concat($day, '. ', $months[$month-index], ' ', $year) 
@@ -170,11 +175,11 @@ declare function pmf:convertDates($date as xs:string?) as xs:string? {
         else if ($month-day-pattern) then
             let $month := substring($date, 3, 2)
             let $month-index := xs:int($month)
-            let $day := substring($date, 6,2)
+            let $day := number(substring($date, 6,2))
             return 
                 concat($day, '. ', $months[$month-index])
         else if ($day-only-pattern) then
-            let $day := substring($date, 4, 2)
+            let $day := number(substring($date, 4, 2))
             return 
                 concat($day, '. Tag eines unbekannten Monats')
         else if ($month-only-pattern) then
@@ -186,4 +191,35 @@ declare function pmf:convertDates($date as xs:string?) as xs:string? {
             return 
                 $year
         else ()
+};
+
+(: Behaviour for handshift :)
+declare function pmf:segment-handshift(
+    $config as map(*),
+    $node as node(),
+    $class as xs:string+,
+    $content as item()*
+) as item()* {
+
+    let $default :=
+        (
+            $config?parameters?default-scribe,
+            root($node)//scriptNote[1]/@scribeRef,
+            "main"
+        )[1]
+
+    let $scribe :=
+        normalize-space(
+            replace(
+                string(($node/@scribe, $default)[1]),
+                '^#',
+                ''
+            )
+        )
+
+    return
+        element span {
+            attribute class { string-join($class, ' ') },
+            attribute data-scribe { $scribe }
+        }
 };
